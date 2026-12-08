@@ -35,7 +35,7 @@ const TOTAL_KEYS = [
 // Lines whose amount is never the total or an item.
 const IGNORE = /小\s*計|お?預[りか]|お?釣[りし銭]?|おつり|釣銭|消費税|税率|税額|内税|外税|対象|ポイント|残高|合計点数|点数|お買上点数|個数|クレジット|現金|電子マネー|交通系|支払方法|カード|TEL|電話|No\.|レジ|責任者|担当/i
 
-const STOP_ITEMS = /小\s*計|合\s*計|お会計(?!券)|総合計|^(sub-?total|total|frete|shipping|imposto)\b/i
+const STOP_ITEMS = /小\s*計|合\s*計|商品代金|お会計(?!券)|総合計|^(sub-?total|total|frete|shipping|imposto)\b/i
 
 const HEADER_NOISE = /領収書|領収証|レシート|いらっしゃいませ|ありがとう|毎度|またお越し|TEL|電話|〒|登録番号|インボイス|^T\d{13}|http|www\.|営業時間/i
 
@@ -44,6 +44,7 @@ const SIMPLIFIED: Record<string, string> = {
   对: '対', 绿: '録', 壳: '売', 卖: '売', 买: '買', 费: '費', 计: '計', 额: '額', 预: '預',
   钱: '銭', 备: '備', 业: '業', 门: '門', 东: '東', 场: '場', 无: '無', 时: '時', 间: '間',
   营: '営', 发: '発', 优: '優', 惠: '恵', 价: '価', 签: '署', 现: '現', 种: '種', 类: '類',
+  值: '値', 领: '領', 责: '責',
 }
 const SIMPLIFIED_RE = new RegExp(`[${Object.keys(SIMPLIFIED).join('')}]`, 'g')
 
@@ -83,7 +84,8 @@ export function lineAmount(line: string): number | null {
 
   let m: RegExpMatchArray | undefined = [...l.matchAll(/¥\s*([\d,]+)/g)].pop()
   m ??= [...l.matchAll(/([\d,]+)\s*円/g)].pop()
-  m ??= l.match(/(?:^|[\s\-−▲△])([\d,]{1,9})\s*[※*軽外内税非]*\s*$/) ?? undefined
+  // A reduced-rate mark can also come before the price: "カルピスウォーター *170".
+  m ??= l.match(/(?:^|[\s\-−▲△]|(?:^|\s)[※*])([\d,]{1,9})\s*[※*軽外内税非]*\s*$/) ?? undefined
   if (!m) return null
 
   const digits = m[1]
@@ -187,7 +189,7 @@ function cleanName(line: string): string {
   return line
     .replace(/[-−▲△]?\s*¥\s*[\d,]+.*$/, '')
     .replace(/[\d,]+\s*円.*$/, '')
-    .replace(/\s[-−▲△]?[\d,]+\s*[※*軽外内税非]*\s*$/, '')
+    .replace(/\s[※*]?\s*[-−▲△]?[\d,]+\s*[※*軽外内税非]*\s*$/, '')
     .replace(/^[\d\s]{6,}/, '') // product codes
     .replace(/^[外内]\s*\d{0,2}\s+/, '') // tax-rate marker such as 外8
     .replace(/\s+特$/, '') // sale marker
@@ -321,7 +323,7 @@ function parseItems(lines: string[], start: number): ReceiptItem[] {
       line = note.rest
     }
     if (IGNORE.test(line) && !/値引|割引/.test(line)) continue
-    if (requireYen && !/¥/.test(line) && !/値引|割引/.test(line)) continue
+    if (requireYen && !/¥|(?:^|\s)[※*]\s*[\d,]+$/.test(line) && !/値引|割引/.test(line)) continue
     const price = lineAmount(line)
     if (price === null) continue
     // A price equal to everything so far is the subtotal, even if OCR lost the 小計 label.

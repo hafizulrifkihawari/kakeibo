@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { lineAmount, parseDate, parseMeasure, parseQty, parseReceipt } from '../receipt-parser'
-import { categorize } from '../categorizer'
+import { categorize, findKnownStore } from '../categorizer'
 import { basisPrices, isItemKind, linkedProduct, matchKeys, parseSize, productKey, toKatakana } from '../products'
 import { GROCERY_CATALOG } from '../grocery-catalog'
 import { chargeTotal } from '../charges'
@@ -324,5 +324,34 @@ describe('daiso text receipt', () => {
     expect(r.items.reduce((s, i) => s + i.price, 0)).toBe(1700)
     expect(r.charges).toEqual([{ kind: 'tax', name: '消費税', amount: 170 }])
     expect(r.total).toBe(1870)
+  })
+})
+
+// A real receipt from セブン-イレブン (Kyoto): a reduced-rate mark before each price ("*178"),
+// a (商品代金 ¥538) recap line, and 8% tax added on top.
+describe('セブン-イレブン receipt', () => {
+  const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
+  const total = (r: ReturnType<typeof parseReceipt>) =>
+    r.items.reduce((s, i) => s + i.price, 0) + chargeTotal(r.charges)
+
+  it.each(['seven.clean.txt', 'seven.paddle.txt'])('reads %s', (file) => {
+    const r = parseReceipt(fixture(file), today)
+    expect(r.store).toMatch(/^セブン-イレブン 京都[千干]本中立売店$/)
+    expect(r.date).toBe('2026-11-21')
+    expect(r.total).toBe(546)
+    expect(r.items.map((i) => i.price)).toEqual([178, 190, 170, -32])
+    expect(r.charges).toEqual([{ kind: 'tax', name: '消費税', amount: 40 }])
+    expect(total(r)).toBe(546)
+  })
+
+  it('keeps the item names clean', () => {
+    const r = parseReceipt(fixture('seven.clean.txt'), today)
+    expect(r.items[0].name).toBe('カルビーポテト シアワセバターW')
+    expect(r.items[2].name).toBe('カルピスウォーター 500ml')
+  })
+
+  it('does not take セブンスター for the store', () => {
+    expect(findKnownStore('セブンスター ¥600')).toBeUndefined()
+    expect(findKnownStore('VENEIOLONOS セフンン')?.name).toBe('セブン-イレブン')
   })
 })

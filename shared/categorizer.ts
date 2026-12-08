@@ -14,7 +14,7 @@ interface KnownStore {
 
 // Order matters: the first match wins.
 export const KNOWN_STORES: KnownStore[] = [
-  { name: 'セブン-イレブン', match: /セブン[-ー‐]?イレブン|7[-‐]?ELEVEN|SEVEN[-‐]?ELEVEN/i, category: 'konbini' },
+  { name: 'セブン-イレブン', match: /セブン[-ー‐]?イレブン|7[-‐]?ELEVEN|SEVEN[-‐]?ELEVEN|セ[ブフ]ン[ンー]?(?![ァ-ヶー])/i, category: 'konbini' },
   { name: 'ファミリーマート', match: /ファミリーマート|FamilyMart|ファミマ/i, category: 'konbini' },
   { name: 'ローソン', match: /ローソン|LAWSON/i, category: 'konbini' },
   { name: 'ミニストップ', match: /ミニストップ|MINISTOP/i, category: 'konbini' },
