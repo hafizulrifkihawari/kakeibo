@@ -35,7 +35,8 @@ const TOTAL_KEYS = [
 // Lines whose amount is never the total or an item.
 const IGNORE = /小\s*計|お?預[りか]|お?釣[りし銭]?|おつり|釣銭|消費税|税率|税額|内税|外税|対象|ポイント|残高|合計点数|点数|お買上点数|個数|クレジット|現金|電子マネー|交通系|支払方法|カード|TEL|電話|No\.|レジ|責任者|担当/i
 
-const STOP_ITEMS = /小\s*計|合\s*計|商品代金|お会計(?!券)|総合計|^(sub-?total|total|frete|shipping|imposto)\b/i
+// The fuzzy 合計 ("合言十") is safe here: no item name starts that way.
+const STOP_ITEMS = /^[合金]\s*言?\s*[計十汁]|小\s*計|合\s*計|商品代金|お会計(?!券)|総合計|^(sub-?total|total|frete|shipping|imposto)\b/i
 
 const HEADER_NOISE = /領収書|領収証|レシート|いらっしゃいませ|ありがとう|毎度|またお越し|TEL|電話|〒|登録番号|インボイス|^T\d{13}|http|www\.|営業時間/i
 
@@ -54,6 +55,8 @@ export function normalize(text: string): string {
     .replace(SIMPLIFIED_RE, (c) => SIMPLIFIED[c])
     .replace(/\r/g, '')
     .replace(/[￥\\]/g, '¥')
+    // The on-device model reads the reduced-rate mark 軽 after a price as 圣.
+    .replace(/(\d)\s*圣[ \t]*$/gm, '$1軽')
     // OCR often splits thousands: "1, 280" → "1,280"; "1.280" → "1,280".
     .replace(/(\d)\s*,\s*(\d{3})(?!\d)/g, '$1,$2')
     // Not a weight such as "0.312kg" or "1.250 g".
@@ -323,7 +326,9 @@ function parseItems(lines: string[], start: number): ReceiptItem[] {
       line = note.rest
     }
     if (IGNORE.test(line) && !/値引|割引/.test(line)) continue
-    if (requireYen && !/¥|(?:^|\s)[※*]\s*[\d,]+$/.test(line) && !/値引|割引/.test(line)) continue
+    // A reduced-rate mark before or after a bare price also marks it as a price ("*170", "127軽").
+    const marked = /(?:^|\s)[※*]\s*[\d,]+$|[\d,]+\s*[※*軽]+$/.test(line)
+    if (requireYen && !/¥/.test(line) && !marked && !/値引|割引/.test(line)) continue
     const price = lineAmount(line)
     if (price === null) continue
     // A price equal to everything so far is the subtotal, even if OCR lost the 小計 label.
@@ -352,7 +357,10 @@ function parseItems(lines: string[], start: number): ReceiptItem[] {
 function parseStore(lines: string[], text: string): string | null {
   const head = lines.slice(0, 8)
   const known = findKnownStore(head.join('\n')) ?? findKnownStore(text)
-  const branch = head.find((l) => /\S+店\s*$/.test(l) && !HEADER_NOISE.test(l) && l.length <= 30)
+  // OCR can split a branch name: "今 出川駅前店".
+  const branch = head
+    .find((l) => /\S+店\s*$/.test(l) && !HEADER_NOISE.test(l) && l.length <= 30)
+    ?.replace(/(?<=\p{Script=Han})\s+(?=\p{Script=Han})/gu, '')
   if (known) {
     const b = branch?.replace(known.match, '').trim()
     return b && b !== known.name ? `${known.name} ${b}` : known.name

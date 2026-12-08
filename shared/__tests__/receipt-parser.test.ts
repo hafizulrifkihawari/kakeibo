@@ -355,3 +355,27 @@ describe('セブン-イレブン receipt', () => {
     expect(findKnownStore('VENEIOLONOS セフンン')?.name).toBe('セブン-イレブン')
   })
 })
+
+// A real receipt from ローソン (Kyoto): bare prices with the reduced-rate mark after them ("127軽")
+// and tax included in the prices (内消費税). The on-device model reads 合計 as "合言十".
+describe('ローソン receipt', () => {
+  const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')
+
+  it.each(['lawson.clean.txt', 'lawson.paddle.txt'])('reads %s', (file) => {
+    const r = parseReceipt(fixture(file), today)
+    expect(r.store).toBe('ローソン 今出川駅前店')
+    expect(r.date).toBe('2026-12-03')
+    expect(r.total).toBe(605)
+    expect(r.items.map((i) => i.price)).toEqual([127, 230, 248])
+    expect(r.charges).toEqual([])
+  })
+
+  it('keeps the item names clean', () => {
+    const r = parseReceipt(fixture('lawson.clean.txt'), today)
+    expect(r.items.map((i) => i.name)).toEqual([
+      'サントリー テンネンスイ550ML',
+      'MACHIカフェラテ(M)',
+      'Lチキレギュラー',
+    ])
+  })
+})
