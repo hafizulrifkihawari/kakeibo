@@ -42,6 +42,8 @@ export interface ProductSummary {
   stores: string[]
   /** The expense categories of the purchases. */
   categories: string[]
+  /** The item names as saved on receipts, newest first. They fix misread names in a scan. */
+  names: string[]
 }
 
 export interface ProductDetail {
@@ -214,6 +216,9 @@ function addTo(map: Map<number, Set<string>>, id: number, value: string): void {
   map.set(id, set)
 }
 
+// Enough spellings to match a scan. A product with more keeps only the newest.
+const MAX_NAMES = 5
+
 export async function listProducts(userId: number): Promise<ProductSummary[]> {
   const [{ results: products }, { results: rows }] = await Promise.all([
     env.DB.prepare('SELECT id, name, en, reading, kind FROM products WHERE user_id = ?')
@@ -226,12 +231,14 @@ export async function listProducts(userId: number): Promise<ProductSummary[]> {
   const byProduct = new Map<number, Purchase[]>()
   const stores = new Map<number, Set<string>>()
   const categories = new Map<number, Set<string>>()
+  const names = new Map<number, Set<string>>()
   for (const r of rows) {
     const list = byProduct.get(r.product_id) ?? []
     list.push(toPurchase(r))
     byProduct.set(r.product_id, list)
     if (r.store) addTo(stores, r.product_id, r.store)
     addTo(categories, r.product_id, r.category_id)
+    addTo(names, r.product_id, r.item_name)
   }
   return products
     .map((p) => {
@@ -252,6 +259,7 @@ export async function listProducts(userId: number): Promise<ProductSummary[]> {
         minStore: st?.min.store ?? '',
         stores: [...(stores.get(p.id) ?? [])],
         categories: [...(categories.get(p.id) ?? [])],
+        names: [...(names.get(p.id) ?? [])].slice(0, MAX_NAMES),
       }
     })
     .filter((p) => p.count > 0)

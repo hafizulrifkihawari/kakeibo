@@ -5,14 +5,16 @@ import type { CategoryId } from '../../../shared/categories'
 import { categorize } from '../../../shared/categorizer'
 import { chargeTotal } from '../../../shared/charges'
 import { readEmail, type EmailText } from '../../../shared/email-text'
+import { fixNames, type KnownName } from '../../../shared/name-fix'
 import { parseReceipt } from '../../../shared/receipt-parser'
 import type { Expense, OcrEngine } from '../../../shared/types'
 import { takePendingFile } from '../../client/capture-store'
 import { isoDate, uuid } from '../../client/format'
 import { prepareImage } from '../../client/image'
 import { readReceipt, type OcrStatus } from '../../client/ocr/read-receipt'
-import { rulesQuery } from '../../client/queries'
+import { productsQuery, rulesQuery } from '../../client/queries'
 import { extractEmail, saveScan } from '../../server/fns'
+import type { ProductSummary } from '../../server/products'
 import { ExpenseForm } from '../../components/ExpenseForm'
 
 type Mode = 'photo' | 'paste' | 'email' | 'manual'
@@ -58,11 +60,23 @@ function blank(): Expense {
   }
 }
 
+/** Saved item names of each product, with its usual price of one piece. */
+function knownNames(products: ProductSummary[]): KnownName[] {
+  return products.flatMap((p) => {
+    const price = p.basis === 'pc' ? (p.recentAvg ?? p.lastPrice) : null
+    // The product name can be a catalog name that no receipt prints. Use it only when there
+    // are no saved names, as in a cached list from an older app version.
+    const names = p.names?.length ? p.names : [p.name]
+    return names.map((name) => ({ name, price }))
+  })
+}
+
 function AddPage() {
   const { mode, shared } = Route.useSearch()
   const navigate = useNavigate()
   const { me } = Route.useRouteContext()
   const rules = useQuery(rulesQuery)
+  const products = useQuery(productsQuery)
   const [draft, setDraft] = useState<{ expense: Expense; suggested?: CategoryId; note?: string } | null>(
     mode === 'manual' ? { expense: blank() } : null,
   )
@@ -81,6 +95,17 @@ function AddPage() {
 
   function fromText(text: string, engine: OcrEngine, note?: string) {
     const r = parseReceipt(text)
+    // Google Vision and pasted text read names well. A fix there would more likely turn a new
+    // product into an old one.
+    if (engine === 'paddle') {
+      const fixed = fixNames(r.items, knownNames(products.data ?? []))
+      if (fixed.fixes.length) {
+        r.items = fixed.items
+        const n = fixed.fixes.length
+        const fixNote = `${n} item ${n === 1 ? 'name was' : 'names were'} fixed from your products. Check them.`
+        note = note ? `${note} ${fixNote}` : fixNote
+      }
+    }
     const suggested = categorize({ store: r.store ?? '', text, items: r.items }, rules.data ?? [])
     const expense: Expense = {
       ...blank(),

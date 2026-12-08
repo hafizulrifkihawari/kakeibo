@@ -11,6 +11,7 @@ What Kakeibo can do now. Update this file when a change adds, removes, or change
 | Add | Manual entry | Type an expense yourself. |
 | Add | Scan collection | Opt-in for each user, off by default. After you save a scanned receipt, the app keeps the photo and its first reading until your computer downloads them. Use them to test and train a local receipt model (kakeibo-lab). |
 | Add | Offline reading | Receipts are read on the phone when Google Vision is over its limit, fails, or there is no network. |
+| Add | Name fix | After a receipt is read on the phone, the app changes a misread item name to the name that you saved before for that product. The price must also be close. A note says how many names changed. |
 | Expense form | Items | Edit each line. Each item shows its furigana reading and an English translation. |
 | Expense form | Products | Link an item to a product, with quantity, unit (pieces, g, ml), pack size, and kind. |
 | Expense form | Price check | Compare each price with your earlier purchases of the same product. Say if the price is the lowest so far, good, normal, or high against your usual price (the average of your last 5 purchases). |
